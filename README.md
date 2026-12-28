@@ -1,0 +1,84 @@
+# Contexto 300k
+
+Plugin para Claude Code, Codex e Antigravity. Conversas muito longas custam mais e tendem a perder qualidade. Ele faz duas coisas:
+
+- **Limita a conversa a 300 mil tokens.** Perto desse ponto, o programa resume a conversa e continua. Isso se chama compactação.
+- **Salva um handoff antes do resumo.** O agente anota em um arquivo o objetivo, o estado atual, as decisões e os próximos passos. Depois da compactação, essas anotações voltam para a conversa.
+
+| | Limite de 300 mil | Handoff |
+|---|---|---|
+| Claude Code | Automático | Automático |
+| Codex | Automático | Automático |
+| Antigravity | O agente avisa e você roda `/compact` | Automático |
+
+O Antigravity não oferece uma configuração para mudar o ponto de compactação. Por isso, nele o plugin avisa em vez de compactar.
+
+## Antes de instalar
+
+Você precisa do [Python 3.8 ou mais novo](https://www.python.org/downloads/). No Windows, instale também o [Git para Windows](https://git-scm.com/downloads/win).
+
+## Instalar no Claude Code
+
+Dentro do Claude Code, rode um comando de cada vez:
+
+```
+/plugin marketplace add oalanicolas/contexto-300k
+/plugin install contexto-300k@alan-nicolas
+```
+
+Feche e abra o Claude Code duas vezes: na primeira o plugin ajusta a configuração, na segunda ela já vale desde o começo. Para conferir, rode `/autocompact` sem nenhum valor. Deve aparecer 300 mil.
+
+## Instalar no Codex
+
+No terminal:
+
+```
+codex plugin marketplace add oalanicolas/contexto-300k
+codex plugin add contexto-300k@alan-nicolas
+```
+
+Abra o Codex, rode `/hooks` e aprove os hooks do contexto-300k. **Sem essa aprovação, o plugin não funciona.** Depois, feche e abra o Codex.
+
+Modelos com janela menor compactam antes dos 300 mil. Isso é normal, e o handoff se ajusta sozinho.
+
+## Instalar no Antigravity
+
+No terminal:
+
+```
+agy plugin install https://github.com/oalanicolas/contexto-300k
+```
+
+Feche e abra o Antigravity.
+
+## O que ele muda no seu computador
+
+- **Claude Code:** liga a compactação automática e define o limite em `~/.claude/settings.json`. Se um projeto usar outro valor, anula isso no `.claude/settings.local.json` do projeto.
+- **Codex:** define `model_auto_compact_token_limit` em `~/.codex/config.toml`.
+- **Antigravity:** não muda nenhuma configuração.
+- Antes da primeira mudança em cada arquivo, guarda uma cópia com o final `.bak-contexto-300k`.
+- Os handoffs ficam em `~/.agent-handoffs`, um por conversa. Eles podem conter detalhes do seu trabalho. O plugin não os envia a lugar nenhum.
+
+## Usar outro limite
+
+Defina a variável de ambiente `CLAUDE_CONTEXT_LIMIT`, por exemplo `400000`. O mínimo é 100000. No Claude Code, ela pode ficar em `env`, no `~/.claude/settings.json`.
+
+Se o seu modelo no Claude Code tem janela de 200 mil tokens, acrescente em `env` também `"CLAUDE_HANDOFF_AT": "110000"` e `"CLAUDE_HANDOFF_URGENT_AT": "150000"`, para o handoff acontecer antes da compactação.
+
+## Remover
+
+- Claude Code: `/plugin uninstall contexto-300k@alan-nicolas`
+- Codex: `codex plugin remove contexto-300k@alan-nicolas`
+- Antigravity: `agy plugin uninstall contexto-300k`
+
+O limite continua configurado depois disso. Para tirá-lo, apague `autoCompactWindow` e `CLAUDE_CODE_AUTO_COMPACT_WINDOW` do `settings.json`, e `model_auto_compact_token_limit` do `config.toml`.
+
+## Limites
+
+O plugin foi testado no macOS. No Windows e no Linux, ainda não.
+
+O plugin não vale para sessões do Claude Code na nuvem (claude.ai/code). Nelas, rode `/autocompact 300k`.
+
+---
+
+Criado por Alan Nicolas: [YouTube](https://www.youtube.com/@oalanicolas) | [X](https://x.com/oalanicolas) | [Instagram](https://www.instagram.com/oalanicolas)

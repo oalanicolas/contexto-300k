@@ -1,0 +1,23 @@
+{
+  "contexto-300k": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 ./scripts/context_handoff.py antigravity || python ./scripts/context_handoff.py antigravity",
+        "timeout": 15
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "read_file|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./scripts/context_handoff.py antigravity || python ./scripts/context_handoff.py antigravity",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

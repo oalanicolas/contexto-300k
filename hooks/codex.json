@@ -1,0 +1,64 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${PLUGIN_ROOT}/scripts/run.sh\" context_limit_guard.py codex",
+            "timeout": 15,
+            "commandWindows": "python \"${PLUGIN_ROOT}/scripts/context_limit_guard.py\" codex"
+          }
+        ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${PLUGIN_ROOT}/scripts/run.sh\" context_handoff.py codex",
+            "timeout": 15,
+            "commandWindows": "python \"${PLUGIN_ROOT}/scripts/context_handoff.py\" codex"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${PLUGIN_ROOT}/scripts/run.sh\" context_handoff.py codex",
+            "timeout": 15,
+            "commandWindows": "python \"${PLUGIN_ROOT}/scripts/context_handoff.py\" codex"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${PLUGIN_ROOT}/scripts/run.sh\" context_handoff.py codex",
+            "timeout": 15,
+            "commandWindows": "python \"${PLUGIN_ROOT}/scripts/context_handoff.py\" codex"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${PLUGIN_ROOT}/scripts/run.sh\" context_handoff.py codex",
+            "timeout": 15,
+            "commandWindows": "python \"${PLUGIN_ROOT}/scripts/context_handoff.py\" codex"
+          }
+        ]
+      }
+    ]
+  }
+}

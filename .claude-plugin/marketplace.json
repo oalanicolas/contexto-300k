@@ -1,0 +1,12 @@
+{
+  "name": "alan-nicolas",
+  "description": "Plugins do Claude Code criados por Alan Nicolas",
+  "owner": { "name": "Alan Nicolas" },
+  "plugins": [
+    {
+      "name": "contexto-300k",
+      "source": "./",
+      "description": "Limite de 300 mil tokens e handoff automático antes da compactação."
+    }
+  ]
+}

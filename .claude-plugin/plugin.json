@@ -1,0 +1,10 @@
+{
+  "name": "contexto-300k",
+  "version": "1.0.0",
+  "description": "Limita a conversa a 300 mil tokens e salva um handoff antes de cada compactação, no Claude Code, no Codex e no Antigravity.",
+  "author": {
+    "name": "Alan Nicolas",
+    "url": "https://www.youtube.com/@oalanicolas"
+  },
+  "license": "MIT"
+}
