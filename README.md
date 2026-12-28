@@ -56,13 +56,27 @@ Feche e abra o Antigravity.
 - **Claude Code:** liga a compactação automática e define o limite em `~/.claude/settings.json`. Se um projeto usar outro valor, anula isso no `.claude/settings.local.json` do projeto.
 - **Codex e Antigravity:** não muda nenhuma configuração.
 - Antes da primeira mudança em cada arquivo, guarda uma cópia com o final `.bak-contexto-300k`.
-- Os handoffs ficam em `~/.agent-handoffs`, um por conversa. Eles podem conter detalhes do seu trabalho. O plugin não os envia a lugar nenhum.
+- Os handoffs ficam em `~/.agent-handoffs`, um por conversa. Eles podem conter detalhes do seu trabalho. O plugin não os envia a lugar nenhum e não os apaga: remova os antigos quando quiser.
 
 ## Usar outro limite
 
 Vale para Claude Code e Antigravity. Defina a variável de ambiente `CLAUDE_CONTEXT_LIMIT`, por exemplo `400000`. O mínimo é 100000. No Claude Code, ela pode ficar em `env`, no `~/.claude/settings.json`.
 
-Se o seu modelo no Claude Code tem janela de 200 mil tokens, acrescente em `env` também `"CLAUDE_HANDOFF_AT": "110000"` e `"CLAUDE_HANDOFF_URGENT_AT": "150000"`, para o handoff acontecer antes da compactação.
+Se o seu modelo no Claude Code tem uma janela menor, ele compacta antes desse limite. O plugin aprende esse ponto na primeira compactação automática e passa a pedir o handoff mais cedo.
+
+## Como o handoff funciona
+
+1. Em 60% do ponto de compactação, o plugin pede ao agente que salve o handoff.
+2. Em 85%, pede que atualize. Se ele ainda não salvou, pede que salve antes de continuar.
+3. Depois da compactação, o plugin devolve o handoff, o `git status` e os últimos commits. Se o arquivo não foi atualizado desde a compactação anterior, avisa o agente de que ele é antigo.
+
+O plugin só libera sem perguntar o arquivo de handoff da própria conversa. Qualquer outro arquivo segue as permissões normais.
+
+## Atualizar
+
+- Claude Code: `claude plugin marketplace update alan-nicolas` e `claude plugin update contexto-300k@alan-nicolas`, no terminal
+- Codex: `codex plugin marketplace upgrade alan-nicolas` e `codex plugin add contexto-300k@alan-nicolas`. Depois, aprove os hooks de novo em `/hooks`.
+- Antigravity: rode o comando de instalação de novo
 
 ## Remover
 

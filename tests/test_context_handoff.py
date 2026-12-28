@@ -14,7 +14,7 @@ class HandoffTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
-        self.transcript = self.home / "t.jsonl"
+        self.transcript = self.home / "rollout-s1.jsonl"
         self.handoff = self.home / ".agent-handoffs" / "s1.md"
 
     def run_hook(self, agent, payload, *entries):
@@ -48,9 +48,14 @@ class HandoffTest(unittest.TestCase):
                 self.assertIsNone(self.turn(agent, 100_000))
                 self.assertIn(str(self.handoff), self.turn(agent, 190_000))
                 self.assertIsNone(self.turn(agent, 200_000))
-                self.assertIn("próxima", self.turn(agent, 260_000))
+                self.assertIn("ainda não foi salvo", self.turn(agent, 260_000))
                 self.assertIsNone(self.turn(agent, 265_000))
                 self.assertIsNone(self.turn(agent, 10_000))
+
+    def test_second_notice_asks_for_update_when_saved(self):
+        self.turn("claude", 190_000)
+        self.write_handoff()
+        self.assertIn("atualize", self.turn("claude", 260_000))
 
     def test_codex_thresholds_follow_native_cut(self):
         self.assertIsNone(self.turn("codex", 140_000, 258_400))
@@ -68,6 +73,45 @@ class HandoffTest(unittest.TestCase):
         for agent in ("claude", "codex"):
             out = self.run_hook(agent, payload)
             self.assertIn("próximo passo: botão", out["hookSpecificOutput"]["additionalContext"])
+
+    def restore(self, agent, *entries):
+        out = self.run_hook(agent, {"hook_event_name": "SessionStart", "source": "compact"}, *entries)
+        return out["hookSpecificOutput"]["additionalContext"]
+
+    def test_marks_handoff_not_updated_since_last_compaction(self):
+        self.write_handoff()
+        os.utime(self.handoff, (1, 1))
+        self.assertNotIn("ANTIGO", self.restore("claude"))
+        self.assertIn("ANTIGO", self.restore("claude"))
+        os.utime(self.handoff, (2**31 - 1, 2**31 - 1))
+        self.assertNotIn("ANTIGO", self.restore("claude"))
+
+    def test_long_handoff_fits_and_keeps_final_instruction(self):
+        self.write_handoff()
+        self.handoff.write_text("á" * 20_000, encoding="utf-8")
+        text = self.restore("claude")
+        self.assertLessEqual(len(text), 9_500)
+        self.assertIn("leia o arquivo", text)
+        self.assertIn("Retome do próximo passo", text)
+
+    def test_claude_learns_cut_of_smaller_window(self):
+        used = {"type": "assistant", "message": {"model": "m", "usage": {"input_tokens": 180_000}}}
+        def cut(trigger):
+            return {"type": "system", "compactMetadata": {"trigger": trigger, "preTokens": 180_000}}
+        payload = {"hook_event_name": "SessionStart", "source": "compact"}
+        self.run_hook("claude", payload, used, cut("manual"))
+        self.assertIsNone(self.turn("claude", 120_000))
+        self.run_hook("claude", payload, used, cut("auto"))
+        self.transcript.unlink()
+        (self.home / ".agent-handoffs" / ".state" / "s1.json").unlink()
+        self.assertIn("grave", self.turn("claude", 120_000))
+
+    def test_codex_subagent_transcript_is_ignored(self):
+        other = self.home / "rollout-sub.jsonl"
+        self.turn("codex", 10_000)
+        self.transcript.replace(other)
+        other.write_text(other.read_text().replace("10000", "290000"))
+        self.assertIsNone(self.run_hook("codex", {"hook_event_name": "PostToolUse", "transcript_path": str(other)}))
 
     def test_claude_allows_only_own_handoff(self):
         def decide(path):

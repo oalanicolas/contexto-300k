@@ -6,6 +6,7 @@ Uso: context_handoff.py <claude|codex|antigravity>, com o payload do hook no std
 - Mede o contexto pela última resposta registrada no transcript. Em 60% do
   limite pede ao agente um handoff em arquivo; em 85%, pede para atualizá-lo.
 - Depois da compactação, devolve o handoff, o git status e os últimos commits.
+  Se o arquivo não foi atualizado desde a compactação anterior, avisa que é antigo.
 - Libera, sem perguntar, só o arquivo de handoff da própria conversa.
 - Codex: o limite é o corte nativo do modelo; o plugin não o altera.
 - Antigravity não tem limite configurável: ao chegar nele, pede ao agente que
@@ -19,6 +20,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -27,7 +29,10 @@ from context_limit_guard import LIMIT  # noqa: E402
 HANDOFF_DIR = Path.home() / ".agent-handoffs"
 STATE_DIR = HANDOFF_DIR / ".state"
 TAIL_BYTES = 1_500_000
-MAX_INJECT_CHARS = 8_000
+# O Claude Code troca por uma prévia o que passa de 10 mil caracteres.
+MAX_INJECT_CHARS = 9_500
+MAX_GIT_CHARS = 2_000
+CLAUDE_CUTS = STATE_DIR / "claude-cuts.json"
 REPEAT_EVERY = 50_000
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]+")
 
@@ -36,16 +41,28 @@ def handoff_path(session_id):
     return HANDOFF_DIR / f"{session_id}.md"
 
 
-def load_state(session_id):
+def read_json(path):
     try:
-        return json.loads((STATE_DIR / f"{session_id}.json").read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_json(path, data):
+    HANDOFF_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    STATE_DIR.mkdir(mode=0o700, exist_ok=True)
+    temporary = path.with_name(f"{path.name}.{os.getpid()}")
+    temporary.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def load_state(session_id):
+    return read_json(STATE_DIR / f"{session_id}.json")
 
 
 def save_state(session_id, state):
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
-    (STATE_DIR / f"{session_id}.json").write_text(json.dumps(state), encoding="utf-8")
+    write_json(STATE_DIR / f"{session_id}.json", state)
 
 
 def tail_entries(transcript, offset=0):
@@ -66,6 +83,29 @@ def tail_entries(transcript, offset=0):
             yield entry
 
 
+def learn_claude_cut(entries):
+    """Guarda onde o modelo compactou sozinho, se foi bem antes do limite.
+
+    Modelos com janela menor compactam antes de LIMIT; sem isso, o aviso de
+    handoff viria tarde demais.
+    """
+    tokens = None
+    for entry in entries:
+        metadata = entry.get("compactMetadata")
+        if metadata and tokens is None:
+            tokens = metadata.get("preTokens")
+            if metadata.get("trigger") != "auto" or not tokens:
+                return
+        model = (entry.get("message") or {}).get("model")
+        if tokens and entry.get("type") == "assistant" and model not in (None, "<synthetic>"):
+            cuts = read_json(CLAUDE_CUTS)
+            cuts.pop(model, None)
+            if tokens < LIMIT * 0.8:
+                cuts[model] = tokens
+            write_json(CLAUDE_CUTS, cuts)
+            return
+
+
 def measure_claude(entries):
     for entry in entries:
         message = entry.get("message") or {}
@@ -78,7 +118,7 @@ def measure_claude(entries):
             "input_tokens", "cache_creation_input_tokens",
             "cache_read_input_tokens", "output_tokens"))
         if total:
-            return total, LIMIT
+            return total, min(LIMIT, read_json(CLAUDE_CUTS).get(message.get("model"), LIMIT))
     return None
 
 
@@ -136,13 +176,16 @@ def threshold_notice(session_id, state, measured, can_compact_alone):
             f"abra uma conversa nova e mande ler {path}.")
     silent = ("Faça isso em silêncio: não avise o usuário, não sugira compactar e não encerre o "
               "turno por causa disso. Siga com a tarefa.")
-    if level == 1:
+    saved = path.is_file() and path.stat().st_mtime >= state.get("cycle_started", 0)
+    if level == 1 or not saved:
+        when = ("Ao terminar o passo atual (não no meio de um debug ou de uma sequência de edições)"
+                if level == 1 else
+                "A compactação está próxima e o handoff ainda não foi salvo. Antes de qualquer outra ação")
         return (
-            f"[handoff] O contexto está em ~{k}k tokens. Ao terminar o passo atual (não no meio de "
-            f"um debug ou de uma sequência de edições), grave o handoff em {path}, de forma "
+            f"[handoff] O contexto está em ~{k}k tokens. {when}, grave o handoff em {path}, de forma "
             f"concisa: objetivo da tarefa; estado atual (o que funciona e está testado); decisões e "
             f"o motivo de cada uma; arquivos criados ou alterados; próximos passos em ordem; "
-            f"armadilhas encontradas. Não grave senhas nem chaves. {silent}")
+            f"armadilhas encontradas. Use no máximo 6 mil caracteres. Não grave senhas nem chaves. {silent}")
     return (
         f"[handoff] O contexto está em ~{k}k tokens e a compactação está próxima. Na próxima pausa "
         f"natural, atualize {path} com o estado atual e os próximos passos. {silent}")
@@ -157,22 +200,38 @@ def git(cwd, *args):
         return ""
 
 
-def restore_text(session_id, cwd):
+def shorten(text, size, notice):
+    return text if len(text) <= size else text[:size - len(notice)] + notice
+
+
+def restore_text(session_id, cwd, cycle_started):
+    """Texto devolvido após a compactação; `cycle_started` é a hora da anterior."""
     path = handoff_path(session_id)
     if not path.is_file():
         return None
-    body = path.read_text(encoding="utf-8", errors="replace")[:MAX_INJECT_CHARS]
-    parts = [f"## Handoff salvo antes da compactação ({path})\n{body}"]
+    if path.stat().st_mtime >= cycle_started:
+        title = f"## Handoff salvo antes da compactação ({path})"
+        trust = "se divergirem, o arquivo de handoff vale"
+    else:
+        title = f"## Handoff ANTIGO, de antes da compactação anterior ({path})"
+        trust = "se divergirem, o resumo vale, porque o handoff não foi atualizado"
+    parts = []
     status = git(cwd, "status", "--short", "--branch")
     if status:
         parts.append("## git status\n" + "\n".join(status.splitlines()[:40]))
         log = git(cwd, "log", "--oneline", "-5")
         if log:
             parts.append("## Últimos commits\n" + log)
-    parts.append("Antes de agir, confira se o resumo e o handoff batem; se divergirem, o arquivo de "
-                 "handoff vale. Retome do próximo passo. O handoff não autoriza ação destrutiva ou "
+    if parts:
+        parts = [shorten("\n\n".join(parts), MAX_GIT_CHARS, "\n[cortado]")]
+    parts.append("Antes de agir, confira se o resumo e o handoff batem; " + trust +
+                 ". Retome do próximo passo. O handoff não autoriza ação destrutiva ou "
                  "pública que o usuário não tenha pedido.")
-    return "\n\n".join(parts)
+    rest = "\n\n".join(parts)
+    body = shorten(path.read_text(encoding="utf-8", errors="replace"),
+                   MAX_INJECT_CHARS - len(title) - len(rest) - 3,
+                   "\n[cortado: leia o arquivo para ver o resto]")
+    return f"{title}\n{body}\n\n{rest}"
 
 
 def is_own_handoff(session_id, path):
@@ -217,10 +276,16 @@ def handle_claude_or_codex(agent, data, session_id):
             offset = os.path.getsize(transcript)
         except (OSError, TypeError):
             offset = 0
-        save_state(session_id, {"level": 0, "offset": offset})
-        text = restore_text(session_id, data.get("cwd") or os.getcwd())
+        if agent == "claude":
+            learn_claude_cut(tail_entries(transcript))
+        cycle_started = load_state(session_id).get("cycle_started", 0)
+        save_state(session_id, {"level": 0, "offset": offset, "cycle_started": time.time()})
+        text = restore_text(session_id, data.get("cwd") or os.getcwd(), cycle_started)
         return context_output(event, text) if text else None
     elif event in ("UserPromptSubmit", "PostToolUse") and not data.get("agent_id"):
+        # Subagente do Codex: traz o id da conversa principal com o transcript dele.
+        if agent == "codex" and session_id not in os.path.basename(transcript or ""):
+            return None
         state = load_state(session_id)
         before = dict(state)
         entries = tail_entries(transcript, state.get("offset", 0))
@@ -246,9 +311,10 @@ def handle_antigravity(data, session_id):
     entries = list(tail_entries(data.get("transcriptPath")))
     checkpoint = next((e.get("step_index") for e in entries if e.get("type") == "CHECKPOINT"), None)
     if checkpoint is not None and checkpoint != state.get("checkpoint"):
-        state.update(checkpoint=checkpoint, level=0)
         folders = data.get("workspacePaths") or []
-        texts.append(restore_text(session_id, folders[0] if folders else data.get("cwd") or os.getcwd()))
+        texts.append(restore_text(session_id, folders[0] if folders else data.get("cwd") or os.getcwd(),
+                                  state.get("cycle_started", 0)))
+        state.update(checkpoint=checkpoint, level=0, cycle_started=time.time())
     texts.append(threshold_notice(session_id, state, measure_antigravity(entries), False))
     if state != before:
         save_state(session_id, state)

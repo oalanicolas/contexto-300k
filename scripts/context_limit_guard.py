@@ -35,7 +35,7 @@ BLOCKING_VARS = ("DISABLE_AUTO_COMPACT", "DISABLE_COMPACT")
 def load(path):
     """Devolve {} se o arquivo não existe; JSON inválido levanta ValueError."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         return {}
     if not isinstance(data, dict):

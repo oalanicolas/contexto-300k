@@ -4,6 +4,11 @@ name="$1"
 script="$(dirname "$0")/$name"
 shift
 for candidate in python3 python py; do
+  # No macOS sem as ferramentas da Apple, este atalho abre uma janela de instalação.
+  if [ "$(command -v "$candidate")" = /usr/bin/python3 ] && [ -x /usr/bin/xcode-select ] &&
+    ! /usr/bin/xcode-select -p >/dev/null 2>&1; then
+    continue
+  fi
   if "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 8))' </dev/null >/dev/null 2>&1; then
     exec "$candidate" -B "$script" "$@"
   fi
