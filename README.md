@@ -88,7 +88,7 @@ No Claude Code, o limite continua configurado depois disso. Para tirá-lo, apagu
 
 ## Limites
 
-O plugin foi testado no macOS. No Windows e no Linux, ainda não.
+O plugin foi usado em sessões reais no macOS. No Windows e no Linux, os scripts passam nos testes automáticos, mas ainda não houve teste dentro dos programas.
 
 O plugin não vale para sessões do Claude Code na nuvem (claude.ai/code). Nelas, rode `/autocompact 300k`.
 

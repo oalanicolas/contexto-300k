@@ -34,7 +34,7 @@ class GuardTest(unittest.TestCase):
         env = {**os.environ, "CLAUDE_CONFIG_DIR": str(self.config),
                "CLAUDE_PROJECT_DIR": str(self.claude.parent)}
         out = subprocess.run([sys.executable, str(HOOK)], input="{}", env=env,
-                             capture_output=True, text=True, check=True)
+                             capture_output=True, text=True, encoding="utf-8", check=True)
         return out.stdout
 
     def test_silent_when_correct(self):
