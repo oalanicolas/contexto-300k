@@ -87,22 +87,6 @@ class GuardTest(unittest.TestCase):
         self.put(self.shared, {"env": {"DISABLE_COMPACT": "1"}})
         self.assertIn("remova à mão", self.run_hook())
 
-    def run_codex(self, text):
-        config = self.config / "config.toml"
-        config.write_text(text, encoding="utf-8")
-        out = subprocess.run([sys.executable, "-B", str(HOOK), "codex"], input="{}", capture_output=True,
-                             text=True, check=True, env={**os.environ, "CODEX_HOME": str(self.config)}).stdout
-        return config.read_text(encoding="utf-8"), out
-
-    def test_codex_limit(self):
-        key = "model_auto_compact_token_limit"
-        rest = f'model = "x"\n\n[profiles.a]\n{key} = 5\n'
-        fixed, out = self.run_codex(rest)
-        self.assertEqual(fixed, f"{key} = 300000\n{rest}")
-        self.assertIn("corrigido", out)
-        self.assertEqual(self.run_codex(fixed), (fixed, ""))
-        self.assertEqual(self.run_codex(f"{key} = 900_000 # meu\n{rest}")[0], f"{key} = 300000 # meu\n{rest}")
-
 
 if __name__ == "__main__":
     unittest.main()

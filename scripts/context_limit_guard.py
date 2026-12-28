@@ -9,16 +9,12 @@ projeto. Desvio no perfil ou no settings.local.json é corrigido no próprio
 arquivo. Desvio no settings.json do projeto (versionado) é anulado pelo
 settings.local.json, que tem precedência e fica fora do git.
 
-Codex (argumento "codex"): grava model_auto_compact_token_limit no config.toml.
-O Codex usa o menor entre esse valor e 90% da janela do modelo.
-
 Limite: um hook não consegue compactar a conversa; ele só garante a
 configuração. Variável DISABLE_* no settings.json do projeto gera apenas aviso.
 """
 
 import json
 import os
-import re
 import shutil
 import sys
 import tempfile
@@ -48,10 +44,6 @@ def load(path):
 
 
 def save(path, data):
-    write_text(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-
-
-def write_text(path, text):
     target = path.resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
     backup = target.with_name(target.name + ".bak-contexto-300k")
@@ -61,7 +53,7 @@ def write_text(path, text):
     fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".limit-guard-")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
+            fh.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         os.chmod(tmp, mode)
         os.replace(tmp, target)
     except BaseException:
@@ -145,26 +137,6 @@ def guard(config_dir, project_dir):
     return messages
 
 
-def guard_codex(config_file):
-    key = "model_auto_compact_token_limit"
-    try:
-        text = config_file.read_text(encoding="utf-8") if config_file.exists() else ""
-        table = re.search(r"^[ \t]*\[", text, re.M)
-        cut = table.start() if table else len(text)
-        root, tables = text[:cut], text[cut:]
-        current = re.search(rf"^{key}[ \t]*=[ \t]*([\d_]+)", root, re.M)
-        if current and int(current.group(1).replace("_", "")) == LIMIT:
-            return []
-        if current:
-            root = root[:current.start()] + f"{key} = {LIMIT}" + root[current.end():]
-        else:
-            root = f"{key} = {LIMIT}\n" + root
-        write_text(config_file, root + tables)
-    except (OSError, ValueError) as error:
-        return [f"não consegui conferir {config_file}: {error}"]
-    return [f"corrigido {config_file}: {key}; vale a partir da próxima sessão"]
-
-
 def main():
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
@@ -172,12 +144,9 @@ def main():
         data = json.load(sys.stdin)
     except ValueError:
         data = {}
-    if sys.argv[1:] == ["codex"]:
-        messages = guard_codex(Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "config.toml")
-    else:
-        config_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
-        project = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd")
-        messages = guard(config_dir, Path(project) if project else None)
+    config_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    project = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd")
+    messages = guard(config_dir, Path(project) if project else None)
     if messages:
         print(json.dumps({"systemMessage": f"[limite de {LIMIT // 1000} mil] " + "; ".join(messages)},
                          ensure_ascii=False))

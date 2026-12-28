@@ -7,6 +7,7 @@ Uso: context_handoff.py <claude|codex|antigravity>, com o payload do hook no std
   limite pede ao agente um handoff em arquivo; em 85%, pede para atualizá-lo.
 - Depois da compactação, devolve o handoff, o git status e os últimos commits.
 - Libera, sem perguntar, só o arquivo de handoff da própria conversa.
+- Codex: o limite é o corte nativo do modelo; o plugin não o altera.
 - Antigravity não tem limite configurável: ao chegar nele, pede ao agente que
   oriente o usuário a compactar.
 
@@ -91,7 +92,7 @@ def measure_codex(entries):
             continue
         window = info.get("model_context_window")
         # O registro traz 95% da janela; o Codex compacta em 90% dela.
-        limit = min(LIMIT, window * 18 // 19) if window else LIMIT
+        limit = window * 18 // 19 if window else LIMIT
         return (info.get("last_token_usage") or {}).get("total_tokens") or 0, limit
     return None
 

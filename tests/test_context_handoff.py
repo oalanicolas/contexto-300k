@@ -33,7 +33,7 @@ class HandoffTest(unittest.TestCase):
         self.handoff.parent.mkdir(exist_ok=True)
         self.handoff.write_text("próximo passo: botão", encoding="utf-8")
 
-    def turn(self, agent, tokens, window=475_000):
+    def turn(self, agent, tokens, window=316_667):
         if agent == "claude":
             entry = {"type": "assistant", "message": {"model": "m", "usage": {"input_tokens": tokens}}}
         else:
@@ -52,10 +52,14 @@ class HandoffTest(unittest.TestCase):
                 self.assertIsNone(self.turn(agent, 265_000))
                 self.assertIsNone(self.turn(agent, 10_000))
 
-    def test_codex_thresholds_follow_smaller_window(self):
+    def test_codex_thresholds_follow_native_cut(self):
         self.assertIsNone(self.turn("codex", 140_000, 258_400))
         self.assertIn("grave", self.turn("codex", 150_000, 258_400))
         self.assertIn("próxima", self.turn("codex", 210_000, 258_400))
+        self.turn("codex", 10_000)
+        self.assertIsNone(self.turn("codex", 265_000, 475_000))
+        self.assertIn("grave", self.turn("codex", 275_000, 475_000))
+        self.assertIn("próxima", self.turn("codex", 385_000, 475_000))
 
     def test_restores_after_compaction(self):
         payload = {"hook_event_name": "SessionStart", "source": "compact"}

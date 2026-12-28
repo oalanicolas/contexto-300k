@@ -2,16 +2,6 @@
   "hooks": {
     "SessionStart": [
       {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${PLUGIN_ROOT}/scripts/run.sh\" context_limit_guard.py codex",
-            "timeout": 15,
-            "commandWindows": "python \"${PLUGIN_ROOT}/scripts/context_limit_guard.py\" codex"
-          }
-        ]
-      },
-      {
         "matcher": "compact",
         "hooks": [
           {

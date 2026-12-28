@@ -6,7 +6,7 @@
     {
       "name": "contexto-300k",
       "source": "./",
-      "description": "Limite de 300 mil tokens e handoff automático antes da compactação."
+      "description": "Handoff automático antes da compactação e limite de 300 mil tokens no Claude Code."
     }
   ]
 }
