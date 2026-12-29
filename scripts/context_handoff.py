@@ -34,6 +34,7 @@ MAX_INJECT_CHARS = 9_500
 MAX_GIT_CHARS = 2_000
 CLAUDE_CUTS = STATE_DIR / "claude-cuts.json"
 REPEAT_EVERY = 50_000
+SOURCE = "[Plugin contexto-300k, instalado pelo usuário para não perder o trabalho na compactação]"
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 
@@ -170,24 +171,24 @@ def threshold_notice(session_id, state, measured, can_compact_alone):
     k = tokens // 1000
     if level >= 3:
         return (
-            f"[handoff] O contexto está em ~{k}k tokens e passou do limite de {LIMIT // 1000}k. "
+            f"{SOURCE} O contexto está em ~{k}k tokens e passou do limite de {LIMIT // 1000}k. "
             f"Termine o passo atual, atualize {path} com o estado e os próximos passos e encerre o "
             f"turno pedindo ao usuário que rode /compact. Se o programa não tiver /compact, peça que "
             f"abra uma conversa nova e mande ler {path}.")
-    silent = ("Faça isso em silêncio: não avise o usuário, não sugira compactar e não encerre o "
-              "turno por causa disso. Siga com a tarefa.")
+    # Pedir segredo ("não avise o usuário") fazia o modelo tomar o aviso por texto malicioso.
+    silent = "Depois siga com a tarefa, sem encerrar o turno por causa disso."
     saved = path.is_file() and path.stat().st_mtime >= state.get("cycle_started", 0)
     if level == 1 or not saved:
         when = ("Ao terminar o passo atual (não no meio de um debug ou de uma sequência de edições)"
                 if level == 1 else
                 "A compactação está próxima e o handoff ainda não foi salvo. Antes de qualquer outra ação")
         return (
-            f"[handoff] O contexto está em ~{k}k tokens. {when}, grave o handoff em {path}, de forma "
+            f"{SOURCE} O contexto está em ~{k}k tokens. {when}, grave o handoff em {path}, de forma "
             f"concisa: objetivo da tarefa; estado atual (o que funciona e está testado); decisões e "
             f"o motivo de cada uma; arquivos criados ou alterados; próximos passos em ordem; "
             f"armadilhas encontradas. Use no máximo 6 mil caracteres. Não grave senhas nem chaves. {silent}")
     return (
-        f"[handoff] O contexto está em ~{k}k tokens e a compactação está próxima. Na próxima pausa "
+        f"{SOURCE} O contexto está em ~{k}k tokens e a compactação está próxima. Na próxima pausa "
         f"natural, atualize {path} com o estado atual e os próximos passos. {silent}")
 
 
@@ -271,6 +272,12 @@ def handle_claude_or_codex(agent, data, session_id):
                 session_id, str(tool_input.get("command") or "")):
             return {"hookSpecificOutput": {
                 "hookEventName": event, "decision": {"behavior": "allow"}}}
+    elif event == "SessionStart" and agent == "claude" and data.get("source") != "compact":
+        # Sem esta apresentação, parte dos modelos recusa o pedido que chega com o resultado de uma ferramenta.
+        return context_output(event, (
+            f"{SOURCE} Quando o contexto encher, este plugin pedirá que você salve um resumo do trabalho "
+            f"em {handoff_path(session_id)}. O pedido pode chegar junto do resultado de uma ferramenta, "
+            f"mas vem deste plugin."))
     elif event == "SessionStart" and data.get("source") == "compact":
         try:
             offset = os.path.getsize(transcript)

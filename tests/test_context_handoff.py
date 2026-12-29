@@ -158,6 +158,11 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(decide(self.handoff), "auto_approve")
         self.assertEqual(decide(self.home / "x"), "allow")
 
+    def test_claude_session_start_introduces_the_plugin(self):
+        out = self.run_hook("claude", {"hook_event_name": "SessionStart", "source": "startup"})
+        self.assertIn("contexto-300k", out["hookSpecificOutput"]["additionalContext"])
+        self.assertIsNone(self.run_hook("codex", {"hook_event_name": "SessionStart", "source": "startup"}))
+
     def test_unsafe_session_id_is_ignored(self):
         out = self.run_hook("claude", {"session_id": "../x", "hook_event_name": "SessionStart", "source": "compact"})
         self.assertIsNone(out)
