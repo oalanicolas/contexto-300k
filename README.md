@@ -56,7 +56,7 @@ Feche e abra o Antigravity.
 - **Claude Code:** liga a compactação automática e define o limite em `~/.claude/settings.json`. Se um projeto usar outro valor, anula isso no `.claude/settings.local.json` do projeto.
 - **Codex e Antigravity:** não muda nenhuma configuração.
 - Antes da primeira mudança em cada arquivo, guarda uma cópia com o final `.bak-contexto-300k`.
-- Os handoffs ficam em `~/.agent-handoffs`, um por conversa. Eles podem conter detalhes do seu trabalho. O plugin não os envia a lugar nenhum e não os apaga: remova os antigos quando quiser.
+- Os handoffs ficam em `.agent-handoffs/`, dentro do projeto em que a conversa roda, um por conversa. A pasta leva um `.gitignore` próprio e não entra nos seus commits. Sem projeto, ficam em `~/.agent-handoffs`. Eles podem conter detalhes do seu trabalho. O plugin não os envia a lugar nenhum e não os apaga: remova os antigos quando quiser.
 
 ## Usar outro limite
 

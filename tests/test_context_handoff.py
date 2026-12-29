@@ -16,12 +16,13 @@ class HandoffTest(unittest.TestCase):
         self.home = Path(tmp.name)
         self.transcript = self.home / "rollout-s1.jsonl"
         self.handoff = self.home / ".agent-handoffs" / "s1.md"
+        self.env = {}
 
     def run_hook(self, agent, payload, *entries):
         if entries:
             self.transcript.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
-        env.update(HOME=str(self.home), USERPROFILE=str(self.home))
+        env.update(HOME=str(self.home), USERPROFILE=str(self.home), **self.env)
         base = ({"conversationId": "s1", "transcriptPath": str(self.transcript)} if agent == "antigravity"
                 else {"session_id": "s1", "cwd": str(self.home), "transcript_path": str(self.transcript)})
         run = subprocess.run([sys.executable, "-B", str(HOOK), agent], input=json.dumps({**base, **payload}),
@@ -51,6 +52,30 @@ class HandoffTest(unittest.TestCase):
                 self.assertIn("ainda não foi salvo", self.turn(agent, 260_000))
                 self.assertIsNone(self.turn(agent, 265_000))
                 self.assertIsNone(self.turn(agent, 10_000))
+
+    def test_handoff_lives_inside_the_project_and_outside_its_git(self):
+        project = self.home / "project"
+        project.mkdir()
+        note = project / ".agent-handoffs" / "s1.md"
+        entry = {"type": "assistant", "message": {"model": "m", "usage": {"input_tokens": 190_000}}}
+        out = self.run_hook("claude", {"hook_event_name": "PostToolUse", "cwd": str(project)}, entry)
+        self.assertIn(str(note), out["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual((note.parent / ".gitignore").read_text(encoding="utf-8"), "*\n")
+        allow = self.run_hook("claude", {"hook_event_name": "PreToolUse", "cwd": str(project),
+                                         "tool_input": {"file_path": str(note)}})
+        self.assertEqual(allow["hookSpecificOutput"]["permissionDecision"], "allow")
+        note.write_text("próximo passo: botão", encoding="utf-8")
+        out = self.run_hook("claude", {"hook_event_name": "SessionStart", "source": "compact",
+                                       "cwd": str(project)})
+        self.assertIn("próximo passo: botão", out["hookSpecificOutput"]["additionalContext"])
+
+    def test_claude_keeps_the_note_in_the_project_when_the_shell_moves(self):
+        project = self.home / "project"
+        (project / "sub").mkdir(parents=True)
+        self.env = {"CLAUDE_PROJECT_DIR": str(project)}
+        out = self.run_hook("claude", {"hook_event_name": "SessionStart", "cwd": str(project / "sub")})
+        self.assertIn(str(project / ".agent-handoffs" / "s1.md"),
+                      out["hookSpecificOutput"]["additionalContext"])
 
     def test_second_notice_asks_for_update_when_saved(self):
         self.turn("claude", 190_000)

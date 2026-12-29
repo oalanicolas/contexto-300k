@@ -8,6 +8,8 @@ Uso: context_handoff.py <claude|codex|antigravity>, com o payload do hook no std
 - Depois da compactação, devolve o handoff, o git status e os últimos commits.
   Se o arquivo não foi atualizado desde a compactação anterior, avisa que é antigo.
 - Libera, sem perguntar, só o arquivo de handoff da própria conversa.
+- O handoff fica em `.agent-handoffs/` dentro do projeto da conversa, fora do git
+  dele; sem projeto, em `~/.agent-handoffs`.
 - Codex: o limite é o corte nativo do modelo; o plugin não o altera.
 - Antigravity não tem limite configurável: ao chegar nele, pede ao agente que
   oriente o usuário a compactar.
@@ -36,10 +38,41 @@ CLAUDE_CUTS = STATE_DIR / "claude-cuts.json"
 REPEAT_EVERY = 50_000
 SOURCE = "[Plugin contexto-300k, instalado pelo usuário para não perder o trabalho na compactação]"
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]+")
+# Pasta dos handoffs desta conversa; main() troca pela pasta do projeto.
+notes_dir = HANDOFF_DIR
 
 
 def handoff_path(session_id):
-    return HANDOFF_DIR / f"{session_id}.md"
+    return notes_dir / f"{session_id}.md"
+
+
+def project_notes_dir(agent, data):
+    """Pasta dos handoffs: dentro do projeto da conversa.
+
+    Ali o agente grava sem pedir permissão e sem esbarrar em regra de projeto
+    que veta escrita fora dele. Sem projeto gravável, vale a pasta pessoal.
+    """
+    folders = data.get("workspacePaths") or []
+    project = (agent == "claude" and os.environ.get("CLAUDE_PROJECT_DIR")) or (
+        folders[0] if folders else data.get("cwd"))
+    if not isinstance(project, str) or not os.path.isdir(project) or not os.access(project, os.W_OK):
+        return HANDOFF_DIR
+    if Path(project).resolve() == Path.home().resolve():
+        return HANDOFF_DIR
+    return Path(project) / HANDOFF_DIR.name
+
+
+def keep_out_of_git(folder):
+    """Cria a pasta dos handoffs no projeto e a esconde do git dele."""
+    if folder == HANDOFF_DIR:
+        return
+    try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        ignore = folder / ".gitignore"
+        if not ignore.exists():
+            ignore.write_text("*\n", encoding="utf-8")
+    except OSError:
+        pass
 
 
 def read_json(path):
@@ -168,6 +201,7 @@ def threshold_notice(session_id, state, measured, can_compact_alone):
     state["level"] = level
 
     path = handoff_path(session_id)
+    keep_out_of_git(path.parent)
     k = tokens // 1000
     if level >= 3:
         return (
@@ -330,6 +364,7 @@ def handle_antigravity(data, session_id):
 
 
 def main():
+    global notes_dir
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
     agent = sys.argv[1] if len(sys.argv) > 1 else "claude"
@@ -338,6 +373,7 @@ def main():
         data = json.load(sys.stdin)
         session_id = str(data.get("conversationId" if agent == "antigravity" else "session_id") or "")
         if SAFE_ID.fullmatch(session_id):
+            notes_dir = project_notes_dir(agent, data)
             if agent == "antigravity":
                 output = handle_antigravity(data, session_id)
             else:
