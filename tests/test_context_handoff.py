@@ -135,7 +135,7 @@ class HandoffTest(unittest.TestCase):
         other = self.home / "rollout-sub.jsonl"
         self.turn("codex", 10_000)
         self.transcript.replace(other)
-        other.write_text(other.read_text().replace("10000", "290000"))
+        other.write_text(other.read_text(encoding="utf-8").replace("10000", "290000"), encoding="utf-8")
         self.assertIsNone(self.run_hook("codex", {"hook_event_name": "PostToolUse", "transcript_path": str(other)}))
 
     def test_claude_allows_only_own_handoff(self):
