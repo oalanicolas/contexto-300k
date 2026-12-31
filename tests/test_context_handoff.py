@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from hook_env import hook_env
+
 HOOK = Path(__file__).parents[1] / "scripts" / "context_handoff.py"
 
 
@@ -21,8 +23,7 @@ class HandoffTest(unittest.TestCase):
     def run_hook(self, agent, payload, *entries):
         if entries:
             self.transcript.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
-        env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
-        env.update(HOME=str(self.home), USERPROFILE=str(self.home), **self.env)
+        env = hook_env(HOME=str(self.home), USERPROFILE=str(self.home), **self.env)
         base = ({"conversationId": "s1", "transcriptPath": str(self.transcript)} if agent == "antigravity"
                 else {"session_id": "s1", "cwd": str(self.home), "transcript_path": str(self.transcript)})
         run = subprocess.run([sys.executable, "-B", str(HOOK), agent], input=json.dumps({**base, **payload}),

@@ -1,10 +1,11 @@
 import json
-import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+from hook_env import hook_env
 
 HOOK = Path(__file__).parents[1] / "scripts" / "context_limit_guard.py"
 VAR = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
@@ -31,8 +32,8 @@ class GuardTest(unittest.TestCase):
         return json.loads(path.read_text(encoding="utf-8"))
 
     def run_hook(self):
-        env = {**os.environ, "CLAUDE_CONFIG_DIR": str(self.config),
-               "CLAUDE_PROJECT_DIR": str(self.claude.parent)}
+        env = hook_env(CLAUDE_CONFIG_DIR=str(self.config),
+                       CLAUDE_PROJECT_DIR=str(self.claude.parent))
         out = subprocess.run([sys.executable, str(HOOK)], input="{}", env=env,
                              capture_output=True, text=True, encoding="utf-8", check=True)
         return out.stdout
