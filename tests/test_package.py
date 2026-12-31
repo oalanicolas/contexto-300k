@@ -1,11 +1,12 @@
 import json
-import os
 import re
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+
+from hook_env import hook_env
 
 ROOT = Path(__file__).parents[1]
 
@@ -31,8 +32,7 @@ class PackageTest(unittest.TestCase):
 
     def run_command(self, command, payload, **options):
         with tempfile.TemporaryDirectory() as home:
-            env = {**os.environ, "HOME": home, "USERPROFILE": home, "CLAUDE_CONFIG_DIR": home}
-            env.pop("CLAUDE_PROJECT_DIR", None)
+            env = hook_env(HOME=home, USERPROFILE=home, CLAUDE_CONFIG_DIR=home)
             return subprocess.run(command, input=json.dumps(payload), env=env, cwd=ROOT, check=True,
                                   capture_output=True, text=True, encoding="utf-8", **options).stdout
 
