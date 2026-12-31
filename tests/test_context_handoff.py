@@ -189,6 +189,13 @@ class HandoffTest(unittest.TestCase):
         self.assertIn("contexto-300k", out["hookSpecificOutput"]["additionalContext"])
         self.assertIsNone(self.run_hook("codex", {"hook_event_name": "SessionStart", "source": "startup"}))
 
+    def test_threshold_notice_identifies_the_plugin_and_does_not_ask_for_secrecy(self):
+        text = self.turn("claude", 190_000)
+        self.assertIn("contexto-300k", text)
+        lowered = text.lower()
+        self.assertNotIn("não avise", lowered)
+        self.assertNotIn("em silêncio", lowered)
+
     def test_unsafe_session_id_is_ignored(self):
         out = self.run_hook("claude", {"session_id": "../x", "hook_event_name": "SessionStart", "source": "compact"})
         self.assertIsNone(out)
