@@ -25,10 +25,10 @@ class GuardTest(unittest.TestCase):
         self.put(self.user, GOOD)
 
     def put(self, path, data):
-        path.write_text(json.dumps(data))
+        path.write_text(json.dumps(data), encoding="utf-8")
 
     def get(self, path):
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
 
     def run_hook(self):
         env = {**os.environ, "CLAUDE_CONFIG_DIR": str(self.config),
@@ -79,9 +79,9 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(self.get(self.local), {"autoCompactWindow": 300000})
 
     def test_invalid_json_is_reported_and_untouched(self):
-        self.user.write_text("{broken")
+        self.user.write_text("{broken", encoding="utf-8")
         self.assertIn("não consegui", self.run_hook())
-        self.assertEqual(self.user.read_text(), "{broken")
+        self.assertEqual(self.user.read_text(encoding="utf-8"), "{broken")
 
     def test_shared_blocking_var_warns(self):
         self.put(self.shared, {"env": {"DISABLE_COMPACT": "1"}})
